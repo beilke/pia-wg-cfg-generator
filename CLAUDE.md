@@ -9,6 +9,17 @@ Push triggers GitHub Actions → Docker Hub → Dockhand webhook automatically.
 - **Docker compose:** `docker-compose.prod.yml` in this repo
 - **Build:** multi-arch (`linux/amd64,linux/arm64`) via QEMU in CI
 
+## Tests
+
+`tests/run.sh` needs no network and no PIA account. CI runs it inside the freshly built image:
+
+```bash
+docker build -t pia-test .
+docker run --rm --network none -v "$PWD/tests:/app/tests:ro" --entrypoint /app/tests/run.sh pia-test
+```
+
+The repository is public: no real credentials, not even in examples.
+
 ## TrueNAS / Vault Execution
 
 Never execute commands directly on TrueNAS or Vault. Instead, provide the commands to the user to run.

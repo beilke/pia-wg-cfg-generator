@@ -2,14 +2,9 @@
 
 This script generates WireGuard configuration files for Private Internet Access (PIA) VPN service, simplifying the setup process by automatically selecting the best server based on ping response time.
 
-## Standard Installation
-
-```bash
-git clone https://github.com/dieskim/simple-pia-wg-config-generator
-cd simple-pia-wg-config-generator
-chmod +x simple-pia-wg-config-generator.sh
-DEBUG=1 PIA_USER=p0123456 PIA_PASS=xxxxxxxx ./simple-pia-wg-config-generator.sh
-```
+Based on [simple-pia-wg-config-generator](https://github.com/dieskim/simple-pia-wg-config-generator)
+by dieskim and [its fork](https://github.com/LeandroPreda16/simple-pia-wg-config-generator) by LeandroPreda16,
+and on PIA's own [manual-connections](https://github.com/pia-foss/manual-connections) (the CA certificate in `ca/` comes from there).
 
 ## Docker Installation
 
@@ -43,23 +38,18 @@ Generated configs land in `./configs`, logs in `./logs`.
 > For a Vault-integrated deployment (credentials fetched at startup, nothing
 > secret in the compose file), see [`docker-compose.prod.yml`](docker-compose.prod.yml).
 
-### Secure Setup with Environment Variables
+### Build it yourself
 
-To build your own container and keep your credentials secure:
+Keep the credentials in a `.env` file, which git ignores:
 
-1. Copy `.env.template` to `.env` and fill in your details:
-   ```bash
-   cp .env.template .env
-   # Edit .env with your credentials
-   ```
-
-2. Run the build script:
-   ```bash
-   chmod +x generateBuild.sh
-   ./generateBuild.sh
-   ```
-
-Your credentials will be loaded from the `.env` file, which is excluded from git.
+```bash
+cp .env.template .env
+chmod 600 .env
+# Edit .env with your credentials, then:
+docker build -t pia-wg-generator .
+docker run -d --name pia-wg-generator --env-file .env \
+  -v $(pwd)/configs:/configs -v $(pwd)/logs:/logs pia-wg-generator
+```
 
 ### Docker Environment Variables
 
@@ -68,22 +58,24 @@ Your credentials will be loaded from the `.env` file, which is excluded from git
 | `PIA_USER` | Your PIA username | *required* | `p0123456` |
 | `PIA_PASS` | Your PIA password | *required* | `your_password` |
 | `REGIONS` | Comma-separated list of PIA regions | `uk` | `uk,france,nl_amsterdam` |
-| `UPDATE_INTERVAL` | Cron schedule expression | `0 */12 * * *` | `*/5 * * * *` for every 5 minutes |
+| `UPDATE_INTERVAL` | Cron schedule expression | `0 */12 * * *` | `0 0 * * *` for once a day |
 | `CONFIG_DIR` | Directory where configs will be stored | `/configs` | `/volume1/docker/configs` |
 | `DEBUG` | Enable verbose output (0 or 1) | `0` | `1` |
 | `PIA_SERVER_LIST_URL` | Override the PIA server list endpoint (rarely needed) | `https://serverlist.piaservers.net/vpninfo/servers/v6` | — |
 | `PUSH_TO_UNIFI` | Push generated configs to UniFi VPN client networks (0 or 1) | `0` | `1` |
 | `UNIFI_URL` | UniFi OS console URL | — | `https://192.168.1.1` |
-| `UNIFI_USER` | UniFi local admin username (not SSO; can come from Vault) | — | `svc-mcp` |
+| `UNIFI_USER` | UniFi local admin username (not SSO; can come from Vault) | — | `unifi-local-admin` |
 | `UNIFI_PASS` | UniFi local admin password (can come from Vault) | — | — |
 | `UNIFI_SITE` | UniFi site name | `default` | `default` |
 | `UNIFI_REGION_MAP` | Maps PIA regions to UniFi network names | — | `uk=PIA-VPN-London,br=PIA-VPN-Brazil` |
+| `UNIFI_PINNED_KEY` | Public key of the UniFi console's certificate, see below | — | `sha256//...` |
+
+Region IDs are in the [PIA server list](https://serverlist.piaservers.net/vpninfo/servers/v6).
 
 ### Custom Update Intervals
 
 The container supports various update intervals. Here are some common cron schedule examples:
 
-- Every 5 minutes: `*/5 * * * *`
 - Every hour: `0 */1 * * *`
 - Every 12 hours: `0 */12 * * *` (default)
 - Once daily at midnight: `0 0 * * *`
@@ -116,24 +108,28 @@ docker ps -a | grep pia-wg-generator
 
 ### Logs
 
-Container logs can be viewed using:
+`docker logs pia-wg-generator` shows the startup and the first run. The scheduled
+runs write to `/logs/cron-output.log`. Logs over 5 MB are renamed to `*.log.old`.
+
+Update now, without waiting for the schedule:
 
 ```bash
-docker logs pia-wg-generator
+docker exec pia-wg-generator /app/cron-wrapper.sh
 ```
 
 ## Configuration Update Process
 
 The container performs these steps when generating configurations:
 
-1. Cleans up any old configuration files
-2. Authenticates with the PIA API
-3. Fetches the server list for each region
-4. Pings all available servers in each region
-5. Selects the server with the lowest ping time
-6. Generates WireGuard configuration files
-7. Copies the configuration files to the output directory
-8. Optionally pushes each config to a UniFi VPN client network (see below)
+1. Signs in to the PIA API
+2. Fetches the server list
+3. Pings the servers of each region and selects the fastest
+4. Creates a new key pair, registers it with that server and writes the configuration
+5. Replaces the old configuration of that region in the output directory (`pia-*.conf`)
+6. Optionally pushes each new config to a UniFi VPN client network (see below)
+
+If something fails, the existing configuration stays in place until the next run.
+The files hold private keys and are readable by their owner only.
 
 This process runs both at startup and at the scheduled intervals specified by `UPDATE_INTERVAL`.
 
@@ -175,34 +171,12 @@ Notes:
   the script **creates it automatically** as a WireGuard VPN Client network.
   If auto-creation fails (controller validation), create it once in the UI by
   importing any config file — updates are then handled automatically.
-- Configs are pushed unconditionally on every run; each push briefly restarts
-  that WireGuard tunnel.
+- Every new config is pushed; each push briefly restarts that WireGuard tunnel.
+- The console has a self-signed certificate, so by default its identity is not
+  checked. To check it, set `UNIFI_PINNED_KEY` to the output of:
+  ```bash
+  openssl s_client -connect 192.168.1.1:443 </dev/null 2>/dev/null | openssl x509 -pubkey -noout \
+    | openssl pkey -pubin -outform der | openssl dgst -sha256 -binary | openssl base64 | sed 's|^|sha256//|'
+  ```
+  It must be set again when the console gets a new certificate.
 - Push failures never break config generation; see `/logs/unifi-push.log`.
-
-## Recent Improvements
-
-### Docker Container Enhancements
-
-- **Alpine Linux Base**: Uses Alpine 3.18.3 for a lightweight container (~60MB)
-- **Process Management**: Improved PID 1 handling with tini for proper signal processing
-- **Cron Implementation**: Robust scheduling with environment variable preservation
-- **Startup Optimization**: Streamlined initialization and configuration process
-- **Reliable Execution**: Fixed issues with both initial and scheduled executions
-
-### Script Enhancements
-
-- **Server Selection**: Automatically selects server with lowest ping response time
-- **Credentials Handling**: Securely manages PIA credentials from environment or properties files
-- **Multiple Region Support**: Generates configs for multiple regions in one run
-- **Cleanup Process**: Properly cleans old configs before generating new ones
-- **Detailed Logging**: Better output and logging for troubleshooting
-
-#### Core Features:
-
-- **Lowest Latency Selection**: Pings all available servers in a region and selects the one with the best response time
-- **Dynamic Region Selection**: Supports reading from a properties file or environment variables
-- **Secure Credentials Handling**: Reads PIA credentials from file or environment
-- **Filename with Latency Info**: Generated .conf files include ping response time in milliseconds
-- **Docker Integration**: Complete containerization with proper scheduling and health checks
-
-

@@ -1,7 +1,7 @@
 # Vault-integrated version
 # Stack: pia
 # Deploy with:
-#   docker compose -f pia-vault.yaml --env-file .env up -d
+#   docker compose -f docker-compose.prod.yml --env-file .env up -d
 
 networks:
   vault-network:
@@ -13,6 +13,8 @@ services:
     container_name: pia-wg-generator
     image: fbeilke/pia-wg-generator:latest
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
     networks:
       - vault-network
     env_file:

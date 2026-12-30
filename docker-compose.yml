@@ -7,14 +7,16 @@
 # Optional UniFi integration: set PUSH_TO_UNIFI to "1" and fill in the
 # UNIFI_* variables to have every generated config pushed automatically
 # to the matching VPN Client network on a UniFi gateway (UDM/UCG).
-# The networks must already exist on the controller (import any config
-# once in the UI); the UniFi user must be a LOCAL admin, not Ubiquiti SSO.
+# Missing networks are created; the UniFi user must be a LOCAL admin,
+# not Ubiquiti SSO.
 
 services:
   pia-wg-generator:
     container_name: pia-wg-generator
     image: fbeilke/pia-wg-generator:latest
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
     environment:
       # --- PIA credentials (required) ---
       PIA_USER: "p1234567"

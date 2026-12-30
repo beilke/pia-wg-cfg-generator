@@ -1,0 +1,5 @@
+#!/bin/bash
+# Fake ping: 192.0.2.N answers in N milliseconds, 192.0.2.99 not at all
+ip="${!#}"
+[ "$ip" = "192.0.2.99" ] && exit 1
+echo "rtt min/avg/max/mdev = 1.0/${ip##*.}.5/9.0/0.1 ms"

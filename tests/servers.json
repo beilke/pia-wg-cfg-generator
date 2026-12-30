@@ -1,0 +1,3 @@
+{"regions":[{"id":"uk","servers":{"wg":[{"ip":"192.0.2.99","cn":"uk-down"},{"ip":"192.0.2.30","cn":"uk-slow"},{"ip":"192.0.2.20","cn":"uk-fast"}]}},{"id":"uk-london","servers":{"wg":[{"ip":"192.0.2.10","cn":"london1"}]}}]}
+
+signature

@@ -7,13 +7,35 @@ on:
       - dev
     tags:
       - "v*"
+  pull_request:
+
+permissions:
+  contents: read
 
 env:
   DOCKER_HUB_USERNAME: fbeilke
   IMAGE: pia-wg-generator
 
 jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Check the scripts
+        run: shellcheck -S warning *.sh tests/run.sh
+
+      - name: Run the tests inside the image
+        run: |
+          docker build --pull -t pia-test .
+          docker run --rm --network none -v "$PWD/tests:/app/tests:ro" --entrypoint /app/tests/run.sh pia-test
+
+  # Only on push: a pull request never gets the secrets
   build:
+    if: github.event_name == 'push'
+    needs: test
     runs-on: ubuntu-latest
 
     steps:
@@ -48,8 +70,9 @@ jobs:
           platforms: linux/amd64,linux/arm64
           push: true
           tags: ${{ steps.tags.outputs.tags }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          # No build cache: it would keep old Alpine packages
+          pull: true
+          no-cache: true
 
   trigger-dockhand:
     runs-on: ubuntu-latest
@@ -57,20 +80,12 @@ jobs:
 
     steps:
       - name: Trigger Dockhand Webhook
+        env:
+          WEBHOOK_URL: ${{ github.ref_name == 'dev' && secrets.DOCKHAND_DEV_WEBHOOK || secrets.DOCKHAND_PROD_WEBHOOK }}
+          WEBHOOK_SECRET: ${{ github.ref_name == 'dev' && secrets.DOCKHAND_DEV_WEBHOOK_SECRET || secrets.DOCKHAND_PROD_WEBHOOK_SECRET }}
         run: |
-          if [[ "${{ github.ref_name }}" == "dev" ]]; then
-            WEBHOOK_URL="${{ secrets.DOCKHAND_DEV_WEBHOOK }}"
-            WEBHOOK_SECRET="${{ secrets.DOCKHAND_DEV_WEBHOOK_SECRET }}"
-            echo "Triggering dev stack deployment..."
-          else
-            WEBHOOK_URL="${{ secrets.DOCKHAND_PROD_WEBHOOK }}"
-            WEBHOOK_SECRET="${{ secrets.DOCKHAND_PROD_WEBHOOK_SECRET }}"
-            echo "Triggering production stack deployment..."
-          fi
-
-          curl -X POST "$WEBHOOK_URL" \
+          # The gateway can time out while the deployment goes on, so this only warns
+          curl -sS --fail -o /dev/null -X POST "$WEBHOOK_URL" \
             -H "Content-Type: application/json" \
             -H "X-Hub-Signature-256: $WEBHOOK_SECRET" \
-            --max-time 30 || true
-
-          echo "✓ Webhook triggered successfully!"
+            --max-time 30 || echo "::warning::Dockhand webhook did not confirm the deployment"
