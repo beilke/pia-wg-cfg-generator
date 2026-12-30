@@ -1,0 +1,38 @@
+#!/bin/bash
+# Fake curl: plays PIA and the UniFi console. Never touches the network.
+# FAKE_* variables select the answers. Arguments and stdin are recorded.
+printf '%s\n' "$@" >> "$T/curl-args"
+url="${!#}"
+while [ $# -gt 0 ]; do
+    case "$1" in
+        -c) cookies="$2" ;;
+        -D) headers="$2" ;;
+        -X) method="$2" ;;
+        -K|--data-binary) body="$(cat)" ;;
+    esac
+    shift
+done
+printf '%s\n' "$body" >> "$T/curl-stdin"
+
+case "$url" in
+    */client/v2/token)
+        echo x >> "$T/logins"
+        code="${FAKE_LOGIN:-200}"
+        [ "$code" = "429" ] && [ "$(wc -l < "$T/logins")" -gt 1 ] && code=200
+        [ "$code" = "200" ] && printf '{"token":"SECRETTOKEN"}' || printf '{"message":"no"}'
+        printf '\n%s' "$code" ;;
+    */vpninfo/servers/*)
+        cat "$TESTS/servers.json" ;;
+    *:1337/addKey)
+        case "$url" in *"${FAKE_BAD_HOST:-none}"*) exit 60 ;; esac
+        if [ -n "$FAKE_ADDKEY" ]; then echo "$FAKE_ADDKEY"; exit; fi
+        echo '{"status":"OK","server_key":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=","server_port":1337,"peer_ip":"10.1.2.3","dns_servers":["10.0.0.243","10.0.0.242"]}' ;;
+    */api/auth/login)
+        echo "x TOKEN y" > "$cookies"
+        printf 'X-CSRF-Token: abc\r\n' > "$headers"
+        echo '{}' ;;
+    */rest/networkconf*)
+        [ "$method" != "GET" ] && echo "$method $url" >> "$T/unifi-writes"
+        echo '{"meta":{"rc":"ok"},"data":[{"_id":"id-uk","name":"VPN UK","purpose":"vpn-client"}]}' ;;
+    *) exit 6 ;;
+esac

@@ -3,6 +3,9 @@
 .gitignore
 
 # Local configuration files
+.env
+*.env
+*.conf
 credentials.properties
 regions.properties
 
@@ -20,8 +23,10 @@ logs/
 
 # Docker files themselves
 Dockerfile
-docker-compose.yml
+docker-compose*.yml
 .dockerignore
 
 # Other unnecessary files
-README.md
+*.md
+.github/
+tests/

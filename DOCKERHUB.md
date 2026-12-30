@@ -22,7 +22,7 @@ docker run -d \
   -e REGIONS=uk,france,nl_amsterdam \
   -v /path/to/configs:/configs \
   --restart unless-stopped \
-  YOUR_DOCKERHUB_USERNAME/pia-wg-generator:latest
+  fbeilke/pia-wg-generator:latest
 ```
 
 ### Environment Variables
@@ -32,44 +32,22 @@ docker run -d \
 | `PIA_USER` | Your PIA username | *required* |
 | `PIA_PASS` | Your PIA password | *required* |
 | `REGIONS` | Comma-separated list of PIA regions | `uk` |
-| `UPDATE_INTERVAL` | Cron-like schedule expression | `0 */12 * * *` (every 12 hours) |
+| `UPDATE_INTERVAL` | Cron schedule expression | `0 */12 * * *` (every 12 hours) |
 | `CONFIG_DIR` | Directory inside container where configs will be stored | `/configs` |
 | `DEBUG` | Enable verbose output (0 or 1) | `0` |
 
-### Available Update Intervals
-
-The container supports these predefined intervals:
-- `0 */1 * * *` - Every 1 hour
-- `0 */2 * * *` - Every 2 hours
-- `0 */4 * * *` - Every 4 hours
-- `0 */6 * * *` - Every 6 hours
-- `0 */12 * * *` - Every 12 hours (default)
-- `0 0 * * *` - Once a day at midnight
-
 ### Available Regions
 
-Some common region codes:
-- `uk` - United Kingdom
-- `us` - United States
-- `ca` - Canada
-- `au` - Australia
-- `de-frankfurt` - Frankfurt, Germany
-- `nl_amsterdam` - Amsterdam, Netherlands
-- `swiss` - Switzerland
-- `sweden` - Sweden
-- `norway` - Norway
-- `denmark` - Denmark
-- `france` - France
-- `brazil` - Brazil
+All region IDs are in the [PIA server list](https://serverlist.piaservers.net/vpninfo/servers/v6). Some examples:
+`uk`, `us_new_york_city`, `ca_toronto`, `aus_melbourne`, `de-frankfurt`, `nl_amsterdam`,
+`swiss`, `sweden`, `no` (Norway), `denmark`, `france`, `br` (Brazil).
 
 ## Docker Compose Example
 
 ```yaml
-version: '3'
-
 services:
   pia-wg-generator:
-    image: YOUR_DOCKERHUB_USERNAME/pia-wg-generator:latest
+    image: fbeilke/pia-wg-generator:latest
     container_name: pia-wg-generator
     environment:
       - PIA_USER=your_pia_username
@@ -91,8 +69,8 @@ docker logs pia-wg-generator
 
 ## Source Code
 
-The source code for this Docker image is available on GitHub: [Link to your GitHub repo]
+The source code for this Docker image is available on GitHub: https://github.com/beilke/pia-wg-cfg-generator
 
 ## Credits
 
-Based on the PIA WireGuard Config Generator with contributions from multiple developers.
+Based on [simple-pia-wg-config-generator](https://github.com/dieskim/simple-pia-wg-config-generator) by dieskim and its fork by LeandroPreda16.
